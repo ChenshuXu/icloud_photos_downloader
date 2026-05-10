@@ -152,6 +152,15 @@ def request_2sa(icloud: PyiCloudService, logger: logging.Logger) -> None:
 def request_2fa(icloud: PyiCloudService, logger: logging.Logger) -> None:
     """Request two-factor authentication."""
     devices = icloud.get_trusted_phone_numbers()
+
+    # Apple's auth flow (2026+) requires a PUT to /verify/trusteddevice/securitycode
+    # to push a code to trusted devices. Failure is non-fatal — the user may still
+    # receive a code via SMS or fetch one manually from device Settings.
+    if not icloud.trigger_push_notification():
+        logger.debug("Failed to trigger 2FA push notification, continuing anyway")
+    else:
+        logger.debug("2FA push notification triggered")
+
     devices_count = len(devices)
     device_index_alphabet = "abcdefghijklmnopqrstuvwxyz"
     if devices_count > 0:
@@ -241,6 +250,14 @@ def request_2fa_web(
     icloud: PyiCloudService, logger: logging.Logger, status_exchange: StatusExchange
 ) -> None:
     """Request two-factor authentication through Webui."""
+    # Apple's auth flow (2026+) requires a PUT to /verify/trusteddevice/securitycode
+    # to push a code to trusted devices. Failure is non-fatal — the user may still
+    # fetch a code manually from device Settings → Get Verification Code.
+    if not icloud.trigger_push_notification():
+        logger.debug("Failed to trigger 2FA push notification, continuing anyway")
+    else:
+        logger.debug("2FA push notification triggered")
+
     if not status_exchange.replace_status(Status.NO_INPUT_NEEDED, Status.NEED_MFA):
         raise PyiCloudFailedMFAException(
             f"Expected NO_INPUT_NEEDED, but got {status_exchange.get_status()}"
